@@ -1,0 +1,313 @@
+
+scalar Time
+
+# ==================== TYPES ====================
+
+
+type Employer {
+  id: ID!
+  firstName: String!
+  secondName: String!
+  email: String!
+  password: String!
+  avatarUrl: String
+  phone: String!
+  companyName: String!
+  bankAccount: String
+  createdAt: Time!
+  employees: [Employee!]!
+  checkouts: [Checkout!]!
+  stripeAccountId: String
+  stripeAccountVerified: Boolean!  # Статус верификации Stripe аккаунта
+  stripeChargesEnabled: Boolean!     # Может принимать платежи
+  stripePayoutsEnabled: Boolean!    # Может получать выплаты
+}
+
+type Employee {
+  id: ID!
+  firstName: String!
+  secondName: String!
+  role: String!
+  email: String!
+  password: String!
+  avatarUrl: String
+  phone: String!
+  companyName: String!
+  createdAt: Time!
+  nonfixPayments: [NonfixPayment!]!
+  stripeAccountId: String
+  stripeAccountVerified: Boolean!  # Статус верификации Stripe аккаунта
+  stripeChargesEnabled: Boolean!     # Может принимать платежи
+  stripePayoutsEnabled: Boolean!    # Может получать выплаты
+}
+
+type Checkout {
+  id: ID!
+  companyName: String!
+  type: String!
+  amount: Float
+  status: String!
+  createdAt: Time!
+  stripePaymentIntentId: String  # Stripe PaymentIntent ID для отслеживания платежа
+}
+
+type FixPayment {
+  id: ID!
+  checkoutId: ID!
+  amount: Float!
+  status: String!
+  createdAt: Time!
+  checkout: Checkout
+}
+
+type NonfixPayment {
+  id: ID!
+  checkoutId: ID!
+  employeeId: ID!
+  amount: Float
+  status: String!
+  notes: String
+  createdAt: Time!
+  checkout: Checkout
+  employee: Employee
+}
+
+
+type EmployeeTipsReport {
+  employeeId: Int!
+  employeeName: String!
+  totalTips: Float!
+  tipsCount: Int!
+  payments: [TipPaymentDetail!]!
+}
+
+type CompanyTipsReport {
+  companyName: String!
+  totalTips: Float!
+  employeeReports: [EmployeeTipsReport!]!
+}
+
+type TipPaymentDetail {
+  id: ID!
+  amount: Float!
+  date: String!
+  status: String!
+  notes: String
+}
+
+
+type AuthResponse {
+  employer: Employer
+  token: String!
+}
+
+type EmployeeAuthResponse {
+  employee: Employee
+  token: String!
+}
+
+type CodeSentResponse {
+  success: Boolean!
+  message: String!
+  canResendIn: Int!  # Секунд до возможности повторной отправки
+}
+
+# Payment confirmation response with Stripe client secret
+type PaymentConfirmation {
+  payment: FixPayment
+  clientSecret: String!  # Stripe PaymentIntent client_secret для фронтенда
+  paymentIntentId: String!  # Stripe PaymentIntent ID
+}
+
+type NonfixPaymentConfirmation {
+  payment: NonfixPayment
+  clientSecret: String!  # Stripe PaymentIntent client_secret для фронтенда
+  paymentIntentId: String!  # Stripe PaymentIntent ID
+}
+
+# ==================== QUERIES ====================
+
+type Query {
+  # Authenticated user queries
+  me: Employer            # Текущий работодатель (требует JWT)
+  meEmployee: Employee    # Текущий сотрудник (требует JWT)
+  
+  # Employer queries
+  employers: [Employer!]!
+  employerByEmail(email: String!): Employer
+  employersByCompany(companyName: String!): [Employer!]!
+  
+  # Employee queries
+  employees: [Employee!]!
+  employeeByEmail(email: String!): Employee
+  employeesByCompany(companyName: String!): [Employee!]!
+  
+  # Checkout queries
+  checkouts: [Checkout!]!
+  checkoutsByCompany(companyName: String!): [Checkout!]!
+  
+  # Payment queries
+  nonfixPayments: [NonfixPayment!]!
+  nonfixPaymentsByEmployee(employeeId: Int!): [NonfixPayment!]!
+  nonfixPaymentsByCheckout(checkoutId: Int!): [NonfixPayment!]!
+  fixPayments: [FixPayment!]!
+  fixPaymentsByCheckout(checkoutId: Int!): [FixPayment!]!
+  
+  # Tips report queries
+  employeeTipsReport(employeeId: Int!): EmployeeTipsReport
+  companyTipsReport(companyName: String!): CompanyTipsReport
+  
+  # Terminal queries
+  terminals: [Terminal!]!  # Только терминалы текущего работодателя
+  terminal(id: ID!): Terminal
+  terminalByTerminalId(terminalId: String!): Terminal
+  terminalStats(terminalId: String!): TerminalStats
+}
+
+# ==================== MUTATIONS ====================
+
+type Mutation {
+  # Email verification login (двухэтапный вход)
+  requestLoginCode(email: String!, password: String!, userType: String!): CodeSentResponse!
+  verifyLoginCode(email: String!, code: String!, userType: String!): AuthResponse!
+  
+  # Employer mutations (старый способ, оставляем для совместимости)
+  loginEmployer(email: String!, password: String!): AuthResponse!
+  registerEmployer(
+    firstName: String!
+    secondName: String!
+    email: String!
+    avatarURL: String
+    phone: String!
+    password: String!
+    companyName: String!
+    bankAccount: String
+  ): AuthResponse!
+  
+  updateEmployer(
+    id: ID!
+    firstName: String
+    secondName: String
+    email: String
+    avatarURL: String
+    phone: String
+    password: String
+    companyName: String
+    bankAccount: String
+  ): Employer!
+  
+  # Employee mutations
+  loginEmployee(email: String!, password: String!): EmployeeAuthResponse!
+  registerEmployee(
+    firstName: String!
+    secondName: String!
+    role: String!
+    email: String!
+    avatarURL: String
+    phone: String!
+    password: String!
+    companyName: String!
+  ): Employee!
+  
+  updateEmployee(
+    id: ID!
+    firstName: String
+    secondName: String
+    role: String
+    email: String
+    avatarURL: String
+    phone: String
+    password: String
+    companyName: String
+  ): Employee!
+  
+  deleteEmployee(id: ID!): Boolean!
+  
+  # Checkout mutations
+  createCheckout(
+    companyName: String!
+    type: String!
+    amount: Float
+  ): Checkout!
+  
+  # Fix Payment mutations
+  createFixPayment(
+    companyName: String!
+    amount: Float!
+  ): FixPayment!
+  
+  confirmFixPayment(id: ID!): PaymentConfirmation!  # Возвращает PaymentIntent client_secret для Stripe
+  completeFixPayment(id: ID!): FixPayment!
+  cancelFixPayment(id: ID!): FixPayment!
+  
+  # Nonfix Payment mutations
+  createNonfixPayment(
+    employeeId: ID!
+    companyName: String!
+  ): NonfixPayment!
+  
+  updateNonfixPayment(
+    id: ID!
+    amount: Float!
+    notes: String
+  ): NonfixPayment!
+  
+  confirmNonfixPayment(id: ID!): NonfixPaymentConfirmation!  # Возвращает PaymentIntent client_secret для Stripe
+  completeNonfixPayment(id: ID!): NonfixPayment!
+  cancelNonfixPayment(id: ID!): NonfixPayment!
+  
+  # Terminal mutations
+  createTerminal(
+    terminalId: String!
+    name: String!
+    location: String
+  ): Terminal!  # Автоматически привязывается к текущему работодателю
+  
+  updateTerminal(
+    id: ID!
+    name: String
+    location: String
+    status: String
+  ): Terminal!
+  
+  deleteTerminal(id: ID!): Boolean!
+  
+  regenerateTerminalSecret(id: ID!): Terminal!
+  
+  # Stripe verification mutations
+  startEmployerVerification: VerificationLink!  # Начать верификацию работодателя (возвращает URL для редиректа)
+  startEmployeeVerification: VerificationLink!   # Начать верификацию сотрудника
+  refreshVerificationStatus: Boolean!            # Обновить статус верификации из Stripe
+}
+
+type VerificationLink {
+  url: String!  # URL для редиректа на страницу верификации Stripe
+}
+
+# ==================== SCALARS ====================
+
+# ==================== TERMINAL TYPES ====================
+
+type Terminal {
+  id: ID!
+  terminalId: String!
+  companyName: String!
+  name: String!
+  location: String
+  status: String!
+  createdAt: Time!
+  updatedAt: Time!
+  lastSeen: Time
+  requestCount: Int!
+  secretKey: String!  # Только при создании/обновлении
+  employer: Employer!  # Связь с работодателем через company_name
+}
+
+type TerminalStats {
+  terminalId: String!
+  date: String!
+  requestCount: Int!
+  successCount: Int!
+  errorCount: Int!
+  successRate: Float!
+}

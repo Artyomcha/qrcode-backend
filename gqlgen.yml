@@ -1,0 +1,21 @@
+schema:
+  - graph/schema.graphql
+
+exec:
+  filename: graph/generated.go
+  package: graph
+
+model:
+  filename: graph/model/models_gen.go
+  package: model
+
+models:
+  Time:
+    model: time.Time
+
+
+
+resolver:
+  filename: graph/resolver.go
+  package: graph
+  type: Resolver
